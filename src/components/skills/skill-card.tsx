@@ -43,11 +43,11 @@ export function SkillCard({ skill }: SkillCardProps) {
     try {
       const res = await fetch(`/api/skills/${skill.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete");
-      toast.success("Skill deleted");
+      toast.success("技能已删除");
       setDeleteOpen(false);
       router.refresh();
     } catch {
-      toast.error("Failed to delete skill");
+      toast.error("删除技能失败");
     } finally {
       setDeleting(false);
     }
@@ -65,16 +65,16 @@ export function SkillCard({ skill }: SkillCardProps) {
           </Badge>
         </div>
         <CardDescription className="line-clamp-2">
-          {skill.description || "No description"}
+          {skill.description || "暂无描述"}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="flex items-center gap-2">
           <Button asChild size="sm" variant="outline" className="flex-1">
-            <Link href={`/dashboard/skills/${skill.id}`}>Edit</Link>
+            <Link href={`/dashboard/skills/${skill.id}`}>编辑</Link>
           </Button>
           <Button asChild size="sm" className="flex-1">
-            <Link href={`/chat?skillId=${skill.id}`}>Chat</Link>
+            <Link href={`/chat?skillId=${skill.id}`}>对话</Link>
           </Button>
           <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
             <DialogTrigger asChild>
@@ -96,10 +96,9 @@ export function SkillCard({ skill }: SkillCardProps) {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Delete Skill</DialogTitle>
+                <DialogTitle>删除技能</DialogTitle>
                 <DialogDescription>
-                  Are you sure you want to delete &quot;{skill.name}&quot;? This
-                  will also delete all associated documents and conversations.
+                  确定要删除「{skill.name}」吗？该操作将同时删除所有关联的文档和对话记录。
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
@@ -107,14 +106,14 @@ export function SkillCard({ skill }: SkillCardProps) {
                   variant="outline"
                   onClick={() => setDeleteOpen(false)}
                 >
-                  Cancel
+                  取消
                 </Button>
                 <Button
                   variant="destructive"
                   onClick={handleDelete}
                   disabled={deleting}
                 >
-                  {deleting ? "Deleting..." : "Delete"}
+                  {deleting ? "删除中..." : "删除"}
                 </Button>
               </DialogFooter>
             </DialogContent>

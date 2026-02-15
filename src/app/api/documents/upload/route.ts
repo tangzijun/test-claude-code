@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { db } from "@/lib/db";
 import { skillDocuments, skills } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { saveDocument, isTextFile } from "@/lib/skills/filesystem";
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -35,35 +36,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Skill not found" }, { status: 404 });
   }
 
-  // Upload to Supabase Storage
-  const filePath = `${user.id}/${skillId}/${Date.now()}-${file.name}`;
-  const { error: uploadError } = await supabase.storage
-    .from("skill-documents")
-    .upload(filePath, file);
-
-  if (uploadError) {
-    return NextResponse.json(
-      { error: "Upload failed: " + uploadError.message },
-      { status: 500 }
-    );
+  // Save to filesystem
+  const buffer = Buffer.from(await file.arrayBuffer());
+  let filePath: string;
+  try {
+    filePath = await saveDocument(user.id, skillId, file.name, buffer);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Upload failed";
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from("skill-documents").getPublicUrl(filePath);
-
-  // Extract text content
-  let content = "";
-  if (
-    file.type === "text/plain" ||
-    file.name.endsWith(".txt") ||
-    file.name.endsWith(".md") ||
-    file.type === "text/markdown"
-  ) {
-    content = await file.text();
-  } else if (file.type === "application/pdf") {
-    // For PDF files, store a placeholder - full PDF extraction would require a library
-    content = `[PDF document: ${file.name}]`;
+  // Extract text content for legacy compatibility
+  let content: string | null = null;
+  if (isTextFile(file.name)) {
+    content = buffer.toString("utf-8");
   }
 
   // Save to database
@@ -72,7 +58,7 @@ export async function POST(req: Request) {
     .values({
       skillId,
       fileName: file.name,
-      fileUrl: publicUrl,
+      filePath,
       content,
       fileSize: file.size,
     })

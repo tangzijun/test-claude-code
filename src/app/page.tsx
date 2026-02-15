@@ -18,10 +18,10 @@ export default async function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 items-center border-b px-4 md:px-6">
-        <span className="font-bold text-lg">AI Skills Chat</span>
+        <span className="font-bold text-lg">AI 技能聊天</span>
         <div className="ml-auto">
           <Button asChild size="sm">
-            <Link href="/auth/login">Sign In</Link>
+            <Link href="/auth/login">登录</Link>
           </Button>
         </div>
       </header>
@@ -29,42 +29,38 @@ export default async function HomePage() {
       <main className="flex flex-1 flex-col items-center justify-center gap-8 px-4 text-center">
         <div className="max-w-2xl space-y-4">
           <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-            Build Custom AI Skills,
+            打造专属 AI 技能，
             <br />
-            Chat Smarter.
+            更智能地对话。
           </h1>
           <p className="text-lg text-muted-foreground">
-            Create personalized AI assistants with custom system prompts and
-            knowledge base documents. Choose your model, fine-tune behavior,
-            and start conversing.
+            使用自定义系统提示词和知识库文档，创建个性化 AI 助手。
+            自由选择模型、调整行为参数，立即开始对话。
           </p>
           <div className="flex justify-center gap-4">
             <Button asChild size="lg">
-              <Link href="/auth/login">Get Started</Link>
+              <Link href="/auth/login">立即开始</Link>
             </Button>
           </div>
         </div>
 
         <div className="grid max-w-4xl gap-6 sm:grid-cols-3">
           <div className="rounded-lg border p-6 text-left">
-            <h3 className="font-semibold">Custom Skills</h3>
+            <h3 className="font-semibold">自定义技能</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              Define system prompts and behavior to create specialized AI
-              assistants for any task.
+              通过定义系统提示词和行为，为任意任务创建专属 AI 助手。
             </p>
           </div>
           <div className="rounded-lg border p-6 text-left">
-            <h3 className="font-semibold">Knowledge Base</h3>
+            <h3 className="font-semibold">知识库</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              Upload documents to give your AI skills context and domain
-              expertise.
+              上传文档，为你的 AI 技能注入专业背景知识。
             </p>
           </div>
           <div className="rounded-lg border p-6 text-left">
-            <h3 className="font-semibold">Multi-Model</h3>
+            <h3 className="font-semibold">多模型支持</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              Choose from multiple AI models including Claude, GPT-4o, and
-              more through Vercel AI Gateway.
+              通过 Vercel AI Gateway 接入 Claude、GPT-4o 等多种 AI 模型。
             </p>
           </div>
         </div>

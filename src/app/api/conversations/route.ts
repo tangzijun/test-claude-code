@@ -23,7 +23,7 @@ export async function GET() {
       updatedAt: conversations.updatedAt,
     })
     .from(conversations)
-    .innerJoin(skills, eq(conversations.skillId, skills.id))
+    .leftJoin(skills, eq(conversations.skillId, skills.id))
     .where(eq(conversations.userId, user.id))
     .orderBy(desc(conversations.updatedAt));
 
@@ -40,23 +40,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { skillId } = await req.json();
+  const { skillId }: { skillId?: string } = await req.json();
 
-  // Verify skill ownership
-  const [skill] = await db
-    .select()
-    .from(skills)
-    .where(and(eq(skills.id, skillId), eq(skills.userId, user.id)));
+  // If a skillId is provided, verify ownership
+  if (skillId) {
+    const [skill] = await db
+      .select()
+      .from(skills)
+      .where(and(eq(skills.id, skillId), eq(skills.userId, user.id)));
 
-  if (!skill) {
-    return NextResponse.json({ error: "Skill not found" }, { status: 404 });
+    if (!skill) {
+      return NextResponse.json({ error: "Skill not found" }, { status: 404 });
+    }
   }
 
   const [conversation] = await db
     .insert(conversations)
     .values({
       userId: user.id,
-      skillId,
+      skillId: skillId ?? null,
     })
     .returning();
 

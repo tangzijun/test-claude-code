@@ -12,6 +12,7 @@ export const profiles = pgTable("profiles", {
   email: text("email"),
   name: text("name"),
   avatarUrl: text("avatar_url"),
+  companyName: text("company_name"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -24,7 +25,8 @@ export const skills = pgTable("skills", {
     .notNull(),
   name: text("name").notNull(),
   description: text("description"),
-  systemPrompt: text("system_prompt").notNull(),
+  systemPrompt: text("system_prompt"),
+  dirPath: text("dir_path"),
   model: text("model").default("anthropic/claude-sonnet-4-5").notNull(),
   temperature: real("temperature").default(0.7).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -41,7 +43,8 @@ export const skillDocuments = pgTable("skill_documents", {
     .references(() => skills.id, { onDelete: "cascade" })
     .notNull(),
   fileName: text("file_name").notNull(),
-  fileUrl: text("file_url").notNull(),
+  fileUrl: text("file_url"),
+  filePath: text("file_path"),
   content: text("content"),
   fileSize: integer("file_size"),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -55,8 +58,7 @@ export const conversations = pgTable("conversations", {
     .references(() => profiles.id, { onDelete: "cascade" })
     .notNull(),
   skillId: uuid("skill_id")
-    .references(() => skills.id, { onDelete: "cascade" })
-    .notNull(),
+    .references(() => skills.id, { onDelete: "set null" }),
   title: text("title"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()

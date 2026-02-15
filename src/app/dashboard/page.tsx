@@ -24,24 +24,24 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">My Skills</h1>
+          <h1 className="text-2xl font-bold">我的技能</h1>
           <p className="text-muted-foreground">
-            Create and manage your custom AI skills
+            创建和管理你的自定义 AI 技能
           </p>
         </div>
         <Button asChild>
-          <Link href="/dashboard/skills/new">Create Skill</Link>
+          <Link href="/dashboard/skills/new">创建技能</Link>
         </Button>
       </div>
 
       {userSkills.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-12 text-center">
-          <h3 className="text-lg font-semibold">No skills yet</h3>
+          <h3 className="text-lg font-semibold">还没有技能</h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            Create your first AI skill to get started
+            创建你的第一个 AI 技能开始使用
           </p>
           <Button asChild className="mt-4">
-            <Link href="/dashboard/skills/new">Create Your First Skill</Link>
+            <Link href="/dashboard/skills/new">创建第一个技能</Link>
           </Button>
         </div>
       ) : (

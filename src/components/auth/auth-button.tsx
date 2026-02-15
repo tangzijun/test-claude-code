@@ -46,7 +46,7 @@ export function AuthButton({ user }: { user: User }) {
         <DropdownMenuItem className="text-sm text-muted-foreground" disabled>
           {user.email}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleSignOut}>Sign out</DropdownMenuItem>
+        <DropdownMenuItem onClick={handleSignOut}>退出登录</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

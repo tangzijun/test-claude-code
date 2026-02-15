@@ -55,7 +55,7 @@ export function DocumentUpload({ skillId }: { skillId: string }) {
       !file.name.endsWith(".md") &&
       !file.name.endsWith(".txt")
     ) {
-      toast.error("Only .txt, .md, and .pdf files are supported");
+      toast.error("仅支持 .txt、.md 和 .pdf 格式的文件");
       return;
     }
 
@@ -72,10 +72,10 @@ export function DocumentUpload({ skillId }: { skillId: string }) {
 
       if (!res.ok) throw new Error("Upload failed");
 
-      toast.success("Document uploaded");
+      toast.success("文档已上传");
       fetchDocuments();
     } catch {
-      toast.error("Failed to upload document");
+      toast.error("上传文档失败");
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -86,15 +86,15 @@ export function DocumentUpload({ skillId }: { skillId: string }) {
     try {
       const res = await fetch(`/api/documents/${docId}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Delete failed");
-      toast.success("Document deleted");
+      toast.success("文档已删除");
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
     } catch {
-      toast.error("Failed to delete document");
+      toast.error("删除文档失败");
     }
   };
 
   const formatSize = (bytes: number | null) => {
-    if (!bytes) return "Unknown";
+    if (!bytes) return "未知";
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -103,7 +103,7 @@ export function DocumentUpload({ skillId }: { skillId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Knowledge Base Documents</CardTitle>
+        <CardTitle>知识库文档</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center gap-2">
@@ -114,16 +114,15 @@ export function DocumentUpload({ skillId }: { skillId: string }) {
             disabled={uploading}
           />
           {uploading && (
-            <span className="text-sm text-muted-foreground">Uploading...</span>
+            <span className="text-sm text-muted-foreground">上传中...</span>
           )}
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading documents...</p>
+          <p className="text-sm text-muted-foreground">加载文档中...</p>
         ) : documents.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No documents uploaded yet. Upload .txt, .md, or .pdf files to build
-            your knowledge base.
+            暂无文档。上传 .txt、.md 或 .pdf 文件来构建你的知识库。
           </p>
         ) : (
           <div className="space-y-2">
@@ -144,7 +143,7 @@ export function DocumentUpload({ skillId }: { skillId: string }) {
                   className="text-destructive"
                   onClick={() => handleDelete(doc.id)}
                 >
-                  Delete
+                  删除
                 </Button>
               </div>
             ))}

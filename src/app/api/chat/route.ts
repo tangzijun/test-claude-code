@@ -9,21 +9,7 @@ import {
   messages,
 } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-
-function buildSystemPrompt(
-  systemPrompt: string,
-  documents: { fileName: string; content: string | null }[]
-) {
-  let prompt = systemPrompt;
-  const docsWithContent = documents.filter((d) => d.content);
-  if (docsWithContent.length > 0) {
-    prompt += "\n\n---\n以下是相关参考资料：\n";
-    for (const doc of docsWithContent) {
-      prompt += `\n### ${doc.fileName}\n${doc.content}\n`;
-    }
-  }
-  return prompt;
-}
+import { buildSystemPrompt } from "@/lib/skills/prompt-builder";
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -39,21 +25,13 @@ export async function POST(req: Request) {
     messages: uiMessages,
     skillId,
     conversationId,
+    modelOverride,
   }: {
     messages: UIMessage[];
-    skillId: string;
+    skillId?: string;
     conversationId: string;
+    modelOverride?: string;
   } = await req.json();
-
-  // Verify skill ownership
-  const [skill] = await db
-    .select()
-    .from(skills)
-    .where(and(eq(skills.id, skillId), eq(skills.userId, user.id)));
-
-  if (!skill) {
-    return new Response("Skill not found", { status: 404 });
-  }
 
   // Verify conversation ownership
   const [conversation] = await db
@@ -70,13 +48,51 @@ export async function POST(req: Request) {
     return new Response("Conversation not found", { status: 404 });
   }
 
-  // Get skill documents
-  const docs = await db
-    .select({ fileName: skillDocuments.fileName, content: skillDocuments.content })
-    .from(skillDocuments)
-    .where(eq(skillDocuments.skillId, skillId));
+  // Look up skill if provided
+  let skill: typeof skills.$inferSelect | undefined;
+  if (skillId) {
+    const [found] = await db
+      .select()
+      .from(skills)
+      .where(and(eq(skills.id, skillId), eq(skills.userId, user.id)));
+    if (!found) return new Response("Skill not found", { status: 404 });
+    skill = found;
+  }
 
-  const systemPrompt = buildSystemPrompt(skill.systemPrompt, docs);
+  // Build system prompt using progressive loading
+  let systemPrompt = "";
+  if (skill) {
+    if (skill.dirPath) {
+      // Level 2+3: Read from filesystem
+      const docs = await db
+        .select({
+          fileName: skillDocuments.fileName,
+          filePath: skillDocuments.filePath,
+        })
+        .from(skillDocuments)
+        .where(eq(skillDocuments.skillId, skill.id));
+
+      systemPrompt = await buildSystemPrompt(user.id, skill.id, docs);
+    } else {
+      // Legacy fallback: read from DB
+      const docs = await db
+        .select({
+          fileName: skillDocuments.fileName,
+          content: skillDocuments.content,
+        })
+        .from(skillDocuments)
+        .where(eq(skillDocuments.skillId, skill.id));
+
+      systemPrompt = skill.systemPrompt || "";
+      const docsWithContent = docs.filter((d) => d.content);
+      if (docsWithContent.length > 0) {
+        systemPrompt += "\n\n---\n以下是相关参考资料：\n";
+        for (const doc of docsWithContent) {
+          systemPrompt += `\n### ${doc.fileName}\n${doc.content}\n`;
+        }
+      }
+    }
+  }
 
   // Save user message (last message in the array)
   const lastMessage = uiMessages[uiMessages.length - 1];
@@ -104,10 +120,10 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: gateway(skill.model),
-    system: systemPrompt,
+    model: gateway(modelOverride ?? skill?.model ?? "anthropic/claude-sonnet-4-5"),
+    system: systemPrompt || undefined,
     messages: await convertToModelMessages(uiMessages),
-    temperature: skill.temperature,
+    temperature: skill?.temperature ?? 0.7,
     onFinish: async ({ text }) => {
       await db.insert(messages).values({
         conversationId,

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { db } from "@/lib/db";
 import { skillDocuments, skills } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { deleteDocument } from "@/lib/skills/filesystem";
 
 export async function DELETE(
   _req: Request,
@@ -37,17 +38,11 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
-  // Delete from storage (extract path from URL)
+  // Delete from filesystem
   try {
-    const url = new URL(doc.fileUrl);
-    const storagePath = url.pathname.split("/storage/v1/object/public/skill-documents/")[1];
-    if (storagePath) {
-      await supabase.storage
-        .from("skill-documents")
-        .remove([decodeURIComponent(storagePath)]);
-    }
+    await deleteDocument(user.id, skill.id, doc.fileName);
   } catch {
-    // Continue even if storage deletion fails
+    // Continue even if filesystem deletion fails
   }
 
   await db.delete(skillDocuments).where(eq(skillDocuments.id, id));
