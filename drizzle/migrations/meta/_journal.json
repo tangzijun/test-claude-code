@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1771555631159,
+      "tag": "0000_big_lord_tyger",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1771556000000,
+      "tag": "0001_auth_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1771660800000,
+      "tag": "0002_add_message_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1771747200000,
+      "tag": "0003_add_chat_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1771833600000,
+      "tag": "0004_oss_text_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1771920000000,
+      "tag": "0005_add_conversation_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1772006400000,
+      "tag": "0006_add_shared_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1773984000000,
+      "tag": "0019_add_admin_can_view_ai_usage_logs",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1774418900458,
+      "tag": "0000_loving_hammerhead",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1774420915920,
+      "tag": "0001_regular_tomas",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1774427291505,
+      "tag": "0002_agent_scoped_managed_mcp",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1774439441000,
+      "tag": "0003_agent_os_schema_reconciliation",
+      "breakpoints": true
+    }
+  ]
+}
