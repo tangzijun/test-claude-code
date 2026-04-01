@@ -11,51 +11,31 @@ import { test, expect } from "@playwright/test";
  * Set TEST_AUTH_CONFIGURED=true to enable.
  */
 
-test.describe("Chat (requires auth)", () => {
+test.describe("Org Conversations (requires auth)", () => {
   test.skip(
     () => !process.env.TEST_AUTH_CONFIGURED,
     "Skipped: TEST_AUTH_CONFIGURED not set"
   );
 
-  test("should display skill selection page", async ({ page }) => {
-    await page.goto("/chat");
+  test("should redirect console to the current org agents page", async ({ page }) => {
+    await page.goto("/console");
+    await expect(page).toHaveURL(/\/orgs\/.+\/agents$/);
     await expect(
-      page.getByRole("heading", { name: /Start a New Chat/i })
-    ).toBeVisible();
-    await expect(
-      page.getByText(/Select a skill to begin/i)
+      page.getByRole("heading", { name: /企业 Agent/i })
     ).toBeVisible();
   });
 
-  test("should create a new conversation when selecting a skill", async ({
+  test("should open an agent detail page from the org agents list", async ({
     page,
   }) => {
-    await page.goto("/chat");
+    await page.goto("/console");
+    const firstCard = page.locator(".cursor-pointer").first();
+    await expect(firstCard).toBeVisible();
+    await firstCard.click();
 
-    // Click the first skill's Start Chat button
-    await page.getByRole("button", { name: /Start Chat/i }).first().click();
-
-    // Should redirect to a conversation page
-    await expect(page).toHaveURL(/\/chat\/.+/);
-
-    // Should show the empty conversation prompt
-    await expect(page.getByText(/Start a conversation/i)).toBeVisible();
-
-    // Should show message input
+    await expect(page).toHaveURL(/\/orgs\/.+\/agents\/.+/);
     await expect(
-      page.getByPlaceholder(/Type a message/i)
-    ).toBeVisible();
-
-    // Should show Send button
-    await expect(
-      page.getByRole("button", { name: /Send/i })
-    ).toBeVisible();
-  });
-
-  test("should show chat sidebar with New Chat button", async ({ page }) => {
-    await page.goto("/chat");
-    await expect(
-      page.getByRole("link", { name: /New Chat/i })
+      page.getByRole("button", { name: /开始对话/i })
     ).toBeVisible();
   });
 
@@ -65,11 +45,10 @@ test.describe("Chat (requires auth)", () => {
       "Skipped: AI_GATEWAY_API_KEY not set"
     );
 
-    await page.goto("/chat");
-
-    // Select first skill
-    await page.getByRole("button", { name: /Start Chat/i }).first().click();
-    await expect(page).toHaveURL(/\/chat\/.+/);
+    await page.goto("/console");
+    await page.locator(".cursor-pointer").first().click();
+    await page.getByRole("button", { name: /开始对话/i }).click();
+    await expect(page).toHaveURL(/\/orgs\/.+\/conversations\/.+/);
 
     // Type and send a message
     const input = page.getByPlaceholder(/Type a message/i);
@@ -93,9 +72,10 @@ test.describe("Chat (requires auth)", () => {
       "Skipped: AI_GATEWAY_API_KEY not set"
     );
 
-    await page.goto("/chat");
-    await page.getByRole("button", { name: /Start Chat/i }).first().click();
-    await expect(page).toHaveURL(/\/chat\/.+/);
+    await page.goto("/console");
+    await page.locator(".cursor-pointer").first().click();
+    await page.getByRole("button", { name: /开始对话/i }).click();
+    await expect(page).toHaveURL(/\/orgs\/.+\/conversations\/.+/);
 
     const input = page.getByPlaceholder(/Type a message/i);
     await input.fill("Test conversation title");

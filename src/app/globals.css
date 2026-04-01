@@ -1,14 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/github.min.css";
+@plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-roboto), var(--font-noto-sans-sc), "Noto Sans SC", sans-serif;
+  --font-display: var(--font-heading), var(--font-noto-sans-sc), "Noto Sans SC", sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -45,12 +49,11 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+  --font-heading: var(--font-heading);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --radius: 0.875rem;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -67,11 +70,11 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -80,6 +83,8 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
 }
 
 .dark {
@@ -101,11 +106,11 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -119,10 +124,377 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    @apply border-border outline-ring/50;
+  }
+  html {
+    overflow: hidden;
+    height: 100%;
+    @apply font-sans;
   }
   body {
     @apply bg-background text-foreground;
-    @apply bg-background text-foreground;
+    overflow: hidden;
+    height: 100%;
+  }
+}
+
+/* ==================== Chat Markdown 样式 ==================== */
+.md {
+  --md-text: #1e3048;
+  --md-text-soft: #5a7a96;
+  --md-text-xsoft: #8aabcc;
+  --md-accent: #3d8ef0;
+  --md-accent-dark: #2670cc;
+  --md-accent-bg: rgba(61,142,240,.07);
+  --md-accent-bg2: rgba(61,142,240,.14);
+  --md-border: rgba(99,160,230,.18);
+  --md-border-soft: rgba(99,160,230,.10);
+  --md-code-bg: rgba(61,142,240,.06);
+  --md-code-text: #1d5fa8;
+  --md-muted: #aac0d8;
+  --md-mark: rgba(255,218,60,.38);
+  --md-radius-sm: 6px;
+  --md-radius: 12px;
+  --md-radius-pill: 999px;
+  --md-shadow-sm: 0 1px 3px rgba(30,70,120,.06), 0 1px 8px rgba(30,70,120,.04);
+  --md-shadow: 0 2px 10px rgba(30,70,120,.08), 0 4px 28px rgba(30,70,120,.05);
+  --md-font-mono: 'JetBrains Mono', 'Courier New', monospace;
+
+  color: var(--md-text);
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* --- 标题 --- */
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 2em;
+  margin-bottom: .5em;
+  letter-spacing: -.015em;
+}
+.md h1 { font-size: 1.95em; }
+.md h2 {
+  font-size: 1.35em;
+  border-bottom: 1.5px solid var(--md-border);
+  padding-bottom: .38em;
+}
+.md h3 { font-size: 1.13em; font-weight: 600; }
+.md h4 { font-size: .98em; font-weight: 600; color: var(--md-text-soft); }
+.md h5, .md h6 { font-size: .86em; text-transform: uppercase; letter-spacing: .07em; color: var(--md-text-xsoft); }
+
+/* 首个子元素无顶部间距 */
+.md > :first-child {
+  margin-top: 0;
+}
+
+/* --- 段落 --- */
+.md p { margin-bottom: 1.15em; line-height: 1.82; }
+.md p:last-child { margin-bottom: 0; }
+
+/* --- 引用块 --- */
+.md blockquote {
+  margin: 1.7em 0;
+  padding: 1.1em 1.5em;
+  border-left: 3px solid var(--md-accent);
+  background: var(--md-accent-bg);
+  border-radius: 0 var(--md-radius) var(--md-radius) 0;
+  color: var(--md-text-soft);
+  position: relative;
+  overflow: hidden;
+}
+.md blockquote::before {
+  content: '\201C';
+  font-size: 3.2em;
+  color: var(--md-accent);
+  opacity: .18;
+  position: absolute;
+  top: -.05em;
+  left: .15em;
+  line-height: 1;
+  font-family: Georgia, serif;
+}
+.md blockquote p { margin: 0; }
+
+/* --- 列表 --- */
+.md ul { list-style-type: disc; }
+.md ol { list-style-type: decimal; }
+.md ul, .md ol {
+  margin: .8em 0 1.1em 1.4em;
+  padding: 0;
+}
+.md li { margin-bottom: .28em; padding-left: .15em; }
+.md ul li::marker, .md ol li::marker { color: var(--md-accent); }
+.md ol li::marker { font-weight: 600; }
+.md li > ul, .md li > ol { margin-top: .28em; margin-bottom: .1em; }
+
+/* --- 行内代码（不影响 pre 内的 code） --- */
+.md :not(pre) > code {
+  font-family: var(--md-font-mono);
+  font-size: .82em;
+  background: var(--md-code-bg);
+  color: var(--md-code-text);
+  padding: .14em .46em;
+  border-radius: var(--md-radius-sm);
+  border: 1px solid rgba(61,142,240,.18);
+  font-weight: 500;
+}
+
+/* --- 代码块 --- */
+.md pre {
+  margin: 1.5em 0;
+  border-radius: var(--md-radius);
+  overflow: hidden;
+  box-shadow: var(--md-shadow-sm);
+  border: 1px solid var(--md-border);
+}
+.md pre code,
+.md pre code.hljs {
+  display: block;
+  padding: 1.3em 1.4em;
+  background: #f6f9ff;
+  color: var(--md-text);
+  font-family: var(--md-font-mono);
+  font-size: .84em;
+  line-height: 1.75;
+  border: none;
+  border-radius: 0;
+  overflow-x: auto;
+  white-space: pre;
+  font-weight: 400;
+}
+
+/* --- CodeBlock 组件 --- */
+.md .md-code-block {
+  margin: 1.5em 0;
+  border-radius: var(--md-radius);
+  overflow: hidden;
+  box-shadow: var(--md-shadow-sm);
+  border: 1px solid var(--md-border);
+}
+.md .md-code-block pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.md .md-code-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: .55em 1.1em;
+  background: var(--md-accent-bg);
+  border-bottom: 1px solid var(--md-border);
+  font-size: 12px;
+}
+.md .md-code-lang {
+  font-family: var(--md-font-mono);
+  font-size: .67rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--md-accent);
+  background: var(--md-accent-bg2);
+  padding: .13em .58em;
+  border-radius: var(--md-radius-pill);
+}
+.md .md-code-copy {
+  color: var(--md-text-soft);
+  font-size: 12px;
+  padding: 0.15em 0.5em;
+  border-radius: var(--md-radius-sm);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  transition: background .15s, color .15s;
+}
+.md .md-code-copy:hover {
+  background: rgba(61,142,240,.10);
+  color: var(--md-accent);
+}
+
+/* --- 表格 --- */
+.md .md-table-wrap {
+  overflow-x: auto;
+  margin: 1.5em 0;
+  border-radius: var(--md-radius);
+  box-shadow: var(--md-shadow-sm);
+  border: 1px solid var(--md-border);
+}
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .87em;
+}
+.md thead {
+  background: var(--md-accent-bg);
+  border-bottom: 1.5px solid rgba(61,142,240,.22);
+}
+.md thead th {
+  padding: .72em 1.1em;
+  text-align: left;
+  font-weight: 600;
+  color: var(--md-accent-dark);
+}
+.md tbody tr { border-bottom: 1px solid var(--md-border-soft); }
+.md tbody tr:last-child { border-bottom: none; }
+.md tbody tr:hover { background: var(--md-accent-bg); }
+.md tbody td { padding: .62em 1.1em; }
+
+/* --- 分割线 --- */
+.md hr {
+  border: none;
+  margin: 2.5em 0;
+  text-align: center;
+}
+.md hr::before {
+  content: '\00B7  \00B7  \00B7';
+  color: var(--md-muted);
+  font-size: 1.05em;
+  letter-spacing: .75em;
+  font-weight: 300;
+}
+
+/* --- 链接 --- */
+.md a {
+  color: var(--md-accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color .16s;
+}
+.md a:hover { border-bottom-color: var(--md-accent); }
+
+/* --- 加粗 & 斜体 --- */
+.md strong { font-weight: 700; }
+.md em { font-style: italic; color: var(--md-text-soft); }
+
+/* --- 图片 --- */
+.md img {
+  max-width: 100%;
+  border-radius: var(--md-radius);
+  display: block;
+  margin: 1.7em 0;
+  box-shadow: var(--md-shadow);
+  border: 1px solid var(--md-border);
+}
+
+/* --- mark 高亮 --- */
+.md mark {
+  background: var(--md-mark);
+  color: var(--md-text);
+  padding: .1em .22em;
+  border-radius: 3px;
+}
+
+/* --- 键盘 --- */
+.md kbd {
+  font-family: var(--md-font-mono);
+  font-size: .76em;
+  background: #f0f6ff;
+  border: 1px solid rgba(61,142,240,.25);
+  border-bottom-width: 2px;
+  border-radius: var(--md-radius-sm);
+  padding: .14em .5em;
+  color: var(--md-text-soft);
+}
+
+/* --- 任务列表 (GFM) --- */
+.md ul:has(> li > input[type="checkbox"]) {
+  list-style: none;
+  margin-left: 0;
+  padding-left: 0;
+}
+.md li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: .55em;
+  padding-left: 0;
+  margin-bottom: .42em;
+}
+.md li > input[type="checkbox"] {
+  margin-top: .28em;
+  accent-color: var(--md-accent);
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* ==================== Print Styles (Share PDF Download) ==================== */
+@media print {
+  @page {
+    size: A4;
+    margin: 1.5cm 1.8cm;
+  }
+
+  html, body {
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  /* Hide gradient background */
+  .shared-chat-bg {
+    display: none !important;
+  }
+
+  /* Root container: remove viewport lock */
+  .shared-chat-root {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Top bar: keep title but remove backdrop/shadow */
+  .shared-chat-topbar {
+    position: static !important;
+    backdrop-filter: none !important;
+    background: transparent !important;
+    border-bottom: 1px solid #e5e7eb !important;
+    box-shadow: none !important;
+  }
+
+  /* Messages container: remove scroll constraints */
+  .shared-chat-messages {
+    overflow: visible !important;
+    flex: none !important;
+    min-height: 0 !important;
+  }
+
+  /* Prevent messages and code blocks from breaking across pages */
+  .message-bubble-wrapper {
+    break-inside: avoid;
+  }
+
+  .md .md-code-block,
+  .md pre {
+    break-inside: avoid;
+    white-space: pre-wrap !important;
+    overflow-x: visible !important;
+  }
+
+  .md pre code,
+  .md pre code.hljs {
+    white-space: pre-wrap !important;
+    overflow-x: visible !important;
+  }
+
+  /* Hide code block copy buttons */
+  .md .md-code-header {
+    break-after: avoid;
+  }
+
+  .md .md-code-copy {
+    display: none !important;
+  }
+
+  /* Tables: prevent break inside rows */
+  .md .md-table-wrap {
+    overflow-x: visible !important;
+  }
+
+  .md table {
+    break-inside: auto;
+  }
+
+  .md tr {
+    break-inside: avoid;
   }
 }

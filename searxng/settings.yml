@@ -1,0 +1,44 @@
+use_default_settings: true
+
+server:
+  secret_key: "searxng-skills-platform-secret-key-change-me"
+  bind_address: "0.0.0.0"
+  port: 8080
+  limiter: false
+
+outgoing:
+  request_timeout: 15
+  proxies:
+    all://:
+      - socks5h://host.docker.internal:7890
+      - http://host.docker.internal:7890
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "zh-CN"
+  formats:
+    - html
+    - json
+
+engines:
+  - name: baidu
+    engine: baidu
+    shortcut: bd
+    disabled: false
+  - name: google
+    engine: google
+    shortcut: g
+    disabled: true
+  - name: bing
+    engine: bing
+    shortcut: b
+    disabled: true
+  - name: duckduckgo
+    engine: duckduckgo
+    shortcut: ddg
+    disabled: true
+  - name: wikipedia
+    engine: wikipedia
+    shortcut: wp
+    disabled: true

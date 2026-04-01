@@ -3,8 +3,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 export interface SkillMetadata {
   name: string;
   description?: string;
-  model?: string;
-  temperature?: number;
+  category?: string;
 }
 
 export interface ParsedSkillMd {
@@ -41,8 +40,7 @@ export function parseSkillMd(content: string): ParsedSkillMd {
     metadata: {
       name: metadata.name || "Untitled",
       description: metadata.description,
-      model: metadata.model,
-      temperature: metadata.temperature,
+      category: metadata.category,
     },
     instructions: body,
     raw: content,
@@ -55,10 +53,7 @@ export function serializeSkillMd(
 ): string {
   const frontmatter: Record<string, unknown> = { name: metadata.name };
   if (metadata.description) frontmatter.description = metadata.description;
-  if (metadata.model) frontmatter.model = metadata.model;
-  if (metadata.temperature !== undefined)
-    frontmatter.temperature = metadata.temperature;
-
+  if (metadata.category) frontmatter.category = metadata.category;
   const yaml = stringifyYaml(frontmatter).trim();
   return `---\n${yaml}\n---\n\n${instructions.trim()}\n`;
 }

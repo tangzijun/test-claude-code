@@ -1,36 +1,31 @@
-import { readSkillMd, readDocumentContent } from "./filesystem";
-
 interface DocumentRef {
   fileName: string;
-  filePath: string | null;
+  textUrl: string | null;
 }
 
 export async function buildSystemPrompt(
-  userId: string,
-  skillId: string,
+  systemPrompt: string,
   documents: DocumentRef[]
 ): Promise<string> {
-  // Level 2: Read SKILL.md instructions
-  let instructions: string;
-  try {
-    const parsed = await readSkillMd(userId, skillId);
-    instructions = parsed.instructions;
-  } catch {
-    return "";
-  }
+  if (!systemPrompt) return "";
 
-  if (!instructions) return "";
-
-  // Level 3: Read document contents on demand
   const docsWithContent: { fileName: string; content: string }[] = [];
-  for (const doc of documents) {
-    const content = await readDocumentContent(userId, skillId, doc.fileName);
-    if (content) {
-      docsWithContent.push({ fileName: doc.fileName, content });
-    }
-  }
 
-  let prompt = instructions;
+  await Promise.all(
+    documents.map(async (doc) => {
+      if (!doc.textUrl) return;
+      try {
+        const content = await fetch(doc.textUrl).then((r) => r.text());
+        if (content) {
+          docsWithContent.push({ fileName: doc.fileName, content });
+        }
+      } catch (err) {
+        console.error(`[prompt-builder] Failed to fetch ${doc.fileName}:`, err);
+      }
+    })
+  );
+
+  let prompt = systemPrompt;
   if (docsWithContent.length > 0) {
     prompt += "\n\n---\n以下是相关参考资料：\n";
     for (const doc of docsWithContent) {

@@ -1,1 +1,0 @@
-ALTER TABLE conversations ALTER COLUMN skill_id DROP NOT NULL;

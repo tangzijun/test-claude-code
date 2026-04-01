@@ -21,7 +21,3 @@ export function getSkillDir(userId: string, skillId: string): string {
 export function getSkillMdPath(userId: string, skillId: string): string {
   return path.join(getSkillDir(userId, skillId), "SKILL.md");
 }
-
-export function getDocumentsDir(userId: string, skillId: string): string {
-  return path.join(getSkillDir(userId, skillId), "documents");
-}

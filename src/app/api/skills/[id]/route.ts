@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { skills } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { hasAgentManagePermission, requireOrgMember } from "@/lib/org-member";
 import {
   createSkillDirectory,
   writeSkillMd,
@@ -12,25 +13,30 @@ import {
 } from "@/lib/skills/filesystem";
 import { getSkillDir } from "@/lib/skills/config";
 import { parseSkillMd } from "@/lib/skills/parser";
+import { saveSkillVersion } from "@/lib/skills/versioning";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const { searchParams } = new URL(req.url);
+  const orgId = searchParams.get("orgId")?.trim();
+  if (!orgId) {
+    return NextResponse.json({ error: "orgId is required" }, { status: 400 });
+  }
+
+  await requireOrgMember(user.id, orgId);
+
   const [skill] = await db
     .select()
     .from(skills)
-    .where(and(eq(skills.id, id), eq(skills.userId, user.id)));
+    .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
 
   if (!skill) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -57,35 +63,65 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const body = await req.json();
-  const { name, description, systemPrompt, model, temperature, rawSkillMd } =
-    body;
+  const orgId = body.orgId?.trim();
+  const { name, description, systemPrompt, rawSkillMd, enabled, category, avatarId, jobTitle, model } = body;
+
+  if (!orgId) {
+    return NextResponse.json({ error: "orgId is required" }, { status: 400 });
+  }
+
+  const membership = await requireOrgMember(user.id, orgId);
+  if (!hasAgentManagePermission(membership.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  // Toggle enabled only
+  if (enabled !== undefined && rawSkillMd === undefined && name === undefined) {
+    await db
+      .update(skills)
+      .set({ enabled, updatedAt: new Date() })
+      .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
+
+    const [updated] = await db
+      .select()
+      .from(skills)
+      .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
+
+    if (!updated) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    return NextResponse.json(updated);
+  }
+
+  // Save current version before updating
+  await saveSkillVersion(id, user.id);
 
   // If rawSkillMd is provided, use raw edit mode
   if (rawSkillMd !== undefined) {
     const parsed = parseSkillMd(rawSkillMd);
 
-    const [updated] = await db
+    await db
       .update(skills)
       .set({
         name: parsed.metadata.name,
+        category: parsed.metadata.category || null,
         description: parsed.metadata.description || null,
         systemPrompt: parsed.instructions || null,
-        model: parsed.metadata.model || "anthropic/claude-sonnet-4-5",
-        temperature: parsed.metadata.temperature ?? 0.7,
+        ...(model !== undefined ? { model: model || null } : {}),
         updatedAt: new Date(),
       })
-      .where(and(eq(skills.id, id), eq(skills.userId, user.id)))
-      .returning();
+      .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
+
+    const [updated] = await db
+      .select()
+      .from(skills)
+      .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
 
     if (!updated) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -103,18 +139,25 @@ export async function PUT(
   }
 
   // Structured edit mode
-  const [updated] = await db
+  const structuredUpdate: Record<string, unknown> = {
+    name: name.trim(),
+    description: description || null,
+    systemPrompt: systemPrompt?.trim() || null,
+    updatedAt: new Date(),
+  };
+  if (category !== undefined) structuredUpdate.category = category || null;
+  if (avatarId !== undefined) structuredUpdate.avatarId = avatarId || null;
+  if (jobTitle !== undefined) structuredUpdate.jobTitle = jobTitle || null;
+  if (model !== undefined) structuredUpdate.model = model || null;
+  await db
     .update(skills)
-    .set({
-      name: name.trim(),
-      description: description || null,
-      systemPrompt: systemPrompt?.trim() || null,
-      model,
-      temperature,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(skills.id, id), eq(skills.userId, user.id)))
-    .returning();
+    .set(structuredUpdate)
+    .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
+
+  const [updated] = await db
+    .select()
+    .from(skills)
+    .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
 
   if (!updated) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -129,8 +172,6 @@ export async function PUT(
       {
         name: updated.name,
         description: updated.description ?? undefined,
-        model: updated.model,
-        temperature: updated.temperature,
       },
       systemPrompt?.trim() || ""
     );
@@ -154,27 +195,38 @@ async function ensureSkillDir(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [deleted] = await db
-    .delete(skills)
-    .where(and(eq(skills.id, id), eq(skills.userId, user.id)))
-    .returning();
+  const { searchParams } = new URL(req.url);
+  const orgId = searchParams.get("orgId")?.trim();
+  if (!orgId) {
+    return NextResponse.json({ error: "orgId is required" }, { status: 400 });
+  }
 
-  if (!deleted) {
+  const membership = await requireOrgMember(user.id, orgId);
+  if (!hasAgentManagePermission(membership.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const [existing] = await db
+    .select()
+    .from(skills)
+    .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
+
+  if (!existing) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+
+  await db
+    .delete(skills)
+    .where(and(eq(skills.id, id), eq(skills.orgId, orgId)));
 
   // Delete filesystem directory
   try {

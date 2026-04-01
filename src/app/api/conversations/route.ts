@@ -1,66 +1,99 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { conversations, skills } from "@/lib/db/schema";
+import { requireOrgMember } from "@/lib/org-member";
 import { eq, desc, and } from "drizzle-orm";
 
-export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export async function GET(req: Request) {
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await db
+  const { searchParams } = new URL(req.url);
+  const orgId = searchParams.get("orgId")?.trim();
+  const agentId = searchParams.get("agentId")?.trim();
+  const limit = searchParams.get("limit");
+
+  if (!orgId) {
+    return NextResponse.json({ error: "orgId is required" }, { status: 400 });
+  }
+
+  await requireOrgMember(user.id, orgId);
+
+  const conditions = [
+    eq(conversations.userId, user.id),
+    eq(conversations.orgId, orgId),
+  ];
+  if (agentId) conditions.push(eq(conversations.agentId, agentId));
+
+  const baseQuery = db
     .select({
       id: conversations.id,
       title: conversations.title,
-      skillId: conversations.skillId,
-      skillName: skills.name,
+      orgId: conversations.orgId,
+      agentId: conversations.agentId,
       updatedAt: conversations.updatedAt,
     })
     .from(conversations)
-    .leftJoin(skills, eq(conversations.skillId, skills.id))
-    .where(eq(conversations.userId, user.id))
+    .where(and(...conditions))
     .orderBy(desc(conversations.updatedAt));
 
+  const result = limit ? await baseQuery.limit(Number(limit)) : await baseQuery;
   return NextResponse.json(result);
 }
 
 export async function POST(req: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { skillId }: { skillId?: string } = await req.json();
+  const body: {
+    orgId?: string;
+    agentId?: string;
+    model?: string;
+  } = await req.json();
 
-  // If a skillId is provided, verify ownership
-  if (skillId) {
-    const [skill] = await db
-      .select()
-      .from(skills)
-      .where(and(eq(skills.id, skillId), eq(skills.userId, user.id)));
+  const orgId = body.orgId;
+  const agentId = body.agentId;
 
-    if (!skill) {
-      return NextResponse.json({ error: "Skill not found" }, { status: 404 });
-    }
+  if (!orgId || !agentId) {
+    return NextResponse.json(
+      { error: "orgId and agentId are required" },
+      { status: 400 }
+    );
   }
 
+  await requireOrgMember(user.id, orgId);
+
+  let resolvedModel: string | null = body.model ?? null;
+
+  const [skill] = await db
+    .select()
+    .from(skills)
+    .where(eq(skills.id, agentId));
+  if (!skill || skill.orgId !== orgId) {
+    return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+  }
+
+  if (skill.model) {
+    resolvedModel = skill.model;
+  }
+
+  const conversationId = crypto.randomUUID();
+  await db.insert(conversations).values({
+    id: conversationId,
+    userId: user.id,
+    orgId,
+    agentId,
+    model: resolvedModel,
+  });
   const [conversation] = await db
-    .insert(conversations)
-    .values({
-      userId: user.id,
-      skillId: skillId ?? null,
-    })
-    .returning();
+    .select()
+    .from(conversations)
+    .where(eq(conversations.id, conversationId));
 
   return NextResponse.json(conversation);
 }

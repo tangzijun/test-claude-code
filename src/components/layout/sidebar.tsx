@@ -3,47 +3,108 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import type { AdminPermissions } from "@/lib/admin-auth";
+import { GatewayBalance } from "./gateway-balance";
+import {
+  getConsoleNavGroups,
+  type ConsoleNavItem,
+} from "@/lib/console-navigation";
 
-const navItems = [
-  { href: "/dashboard", label: "我的技能", icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" },
-  { href: "/chat", label: "对话", icon: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" },
-  { href: "/dashboard/settings", label: "设置", icon: "M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" },
-];
+type SidebarOrgMembership = {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "agent_admin" | "member";
+};
 
-export function Sidebar() {
+function NavLink({ item, isActive }: { item: ConsoleNavItem; isActive: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      className={cn(
+        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
+        isActive ? "bg-accent text-primary" : "text-muted-foreground"
+      )}
+    >
+      <svg
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        viewBox="0 0 24 24"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d={item.icon}
+        />
+      </svg>
+      {item.label}
+    </Link>
+  );
+}
+
+export function Sidebar({
+  permissions,
+  memberships = [],
+}: {
+  permissions?: AdminPermissions | null;
+  memberships?: SidebarOrgMembership[];
+}) {
   const pathname = usePathname();
+  const pathOrgId = pathname.match(/^\/console\/([^/]+)/)?.[1];
+  const currentOrgId = memberships.some((membership) => membership.id === pathOrgId)
+    ? pathOrgId
+    : undefined;
+  const currentMembership = memberships.find(
+    (membership) => membership.id === currentOrgId
+  );
+  const navGroups = getConsoleNavGroups(currentOrgId);
+
+  const checkActive = (item: ConsoleNavItem) => {
+    if (item.exact) return pathname === item.href;
+    return pathname.startsWith(item.href);
+  };
+
+  const isVisible = (item: ConsoleNavItem) => {
+    if (item.requireOrgManager) {
+      return (
+        currentMembership?.role === "owner" || currentMembership?.role === "admin"
+      );
+    }
+    if (!item.requiredPermission) return true;
+    if (!permissions) return false;
+    if (permissions.isSuperAdmin) return true;
+    return permissions[item.requiredPermission];
+  };
 
   return (
-    <aside className="hidden w-64 shrink-0 border-r bg-muted/30 md:block">
-      <nav className="flex flex-col gap-1 p-4">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
-              pathname.startsWith(item.href)
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground"
-            )}
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.5}
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d={item.icon}
-              />
-            </svg>
-            {item.label}
-          </Link>
-        ))}
+    <aside className="hidden h-full w-64 shrink-0 overflow-y-auto border-r bg-muted/20 md:flex md:flex-col">
+      <nav className="flex flex-1 flex-col gap-1 p-4">
+        {navGroups.map((group, groupIndex) => {
+          const visibleItems = group.items.filter(isVisible);
+          if (visibleItems.length === 0) return null;
+
+          return (
+            <div key={groupIndex} className={cn(group.label && "mt-4")}>
+              {group.label && (
+                <p className="mb-1 px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {group.label}
+                </p>
+              )}
+              <div className="flex flex-col gap-1">
+                {visibleItems.map((item) => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    isActive={checkActive(item)}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </nav>
+      {permissions?.isSuperAdmin && <GatewayBalance />}
     </aside>
   );
 }

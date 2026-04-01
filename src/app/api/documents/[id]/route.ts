@@ -1,20 +1,17 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { skillDocuments, skills } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { deleteDocument } from "@/lib/skills/filesystem";
+import { deleteFromOSS, ossUrlToKey } from "@/lib/oss";
+import { verifySkillAccess } from "@/lib/skills/access";
 
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -29,21 +26,16 @@ export async function DELETE(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const [skill] = await db
-    .select()
-    .from(skills)
-    .where(eq(skills.id, doc.skillId));
-
-  if (!skill || skill.userId !== user.id) {
+  const skill = await verifySkillAccess(doc.skillId, user.id);
+  if (!skill) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
-  // Delete from filesystem
-  try {
-    await deleteDocument(user.id, skill.id, doc.fileName);
-  } catch {
-    // Continue even if filesystem deletion fails
-  }
+  // Delete files from OSS
+  await Promise.allSettled([
+    doc.fileUrl ? deleteFromOSS(ossUrlToKey(doc.fileUrl)) : Promise.resolve(),
+    doc.textUrl ? deleteFromOSS(ossUrlToKey(doc.textUrl)) : Promise.resolve(),
+  ]);
 
   await db.delete(skillDocuments).where(eq(skillDocuments.id, id));
 

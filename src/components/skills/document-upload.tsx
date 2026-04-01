@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useState, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Card,
   CardContent,
@@ -10,141 +9,236 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useDocuments, useDeleteDocument } from "@/hooks/use-documents";
+import { documentKeys, skillKeys } from "@/hooks/query-keys";
+import {
+  uploadDocument,
+  isAllowedDocType,
+  ACCEPT_ATTR,
+  getDocFileIcon,
+} from "@/lib/skills/upload-document";
 
-interface Document {
-  id: string;
+interface UploadingItem {
+  tempId: string;
   fileName: string;
-  fileSize: number | null;
-  createdAt: string;
+  fileType: string;
+  fileSize: number;
+  progress: number;
+  status: "uploading" | "error";
+}
+
+function formatSize(bytes: number | null) {
+  if (!bytes) return "未知";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export function DocumentUpload({ skillId }: { skillId: string }) {
-  const [documents, setDocuments] = useState<Document[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const { data: documents = [], isLoading } = useDocuments(skillId);
+  const deleteMutation = useDeleteDocument();
+  const queryClient = useQueryClient();
+  const [uploading, setUploading] = useState<UploadingItem[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCounter = useRef(0);
 
-  const fetchDocuments = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/documents?skillId=${skillId}`);
-      if (res.ok) {
-        const data = await res.json();
-        setDocuments(data);
+  const startUploads = (files: File[]) => {
+    for (const file of files) {
+      if (!isAllowedDocType(file)) {
+        toast.error(`${file.name}: 不支持的文件格式`);
+        continue;
       }
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }, [skillId]);
 
-  useEffect(() => {
-    fetchDocuments();
-  }, [fetchDocuments]);
+      const tempId = crypto.randomUUID();
+      setUploading((prev) => [
+        ...prev,
+        {
+          tempId,
+          fileName: file.name,
+          fileType: file.type,
+          fileSize: file.size,
+          progress: 0,
+          status: "uploading",
+        },
+      ]);
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const allowedTypes = [
-      "text/plain",
-      "text/markdown",
-      "application/pdf",
-    ];
-    if (
-      !allowedTypes.includes(file.type) &&
-      !file.name.endsWith(".md") &&
-      !file.name.endsWith(".txt")
-    ) {
-      toast.error("仅支持 .txt、.md 和 .pdf 格式的文件");
-      return;
-    }
-
-    setUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("skillId", skillId);
-
-      const res = await fetch("/api/documents/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) throw new Error("Upload failed");
-
-      toast.success("文档已上传");
-      fetchDocuments();
-    } catch {
-      toast.error("上传文档失败");
-    } finally {
-      setUploading(false);
-      e.target.value = "";
+      uploadDocument(file, skillId, (percent) => {
+        setUploading((prev) =>
+          prev.map((u) => (u.tempId === tempId ? { ...u, progress: percent } : u))
+        );
+      })
+        .then(() => {
+          setUploading((prev) => prev.filter((u) => u.tempId !== tempId));
+          queryClient.invalidateQueries({ queryKey: documentKeys.bySkill(skillId) });
+          queryClient.invalidateQueries({ queryKey: skillKeys.consoleList() });
+          toast.success(`${file.name} 已上传`);
+        })
+        .catch((err) => {
+          setUploading((prev) =>
+            prev.map((u) => (u.tempId === tempId ? { ...u, status: "error" } : u))
+          );
+          toast.error(err instanceof Error ? err.message : `${file.name} 上传失败`);
+          setTimeout(() => {
+            setUploading((prev) => prev.filter((u) => u.tempId !== tempId));
+          }, 3000);
+        });
     }
   };
 
-  const handleDelete = async (docId: string) => {
-    try {
-      const res = await fetch(`/api/documents/${docId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Delete failed");
-      toast.success("文档已删除");
-      setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    } catch {
-      toast.error("删除文档失败");
-    }
+  const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    startUploads(files);
   };
 
-  const formatSize = (bytes: number | null) => {
-    if (!bytes) return "未知";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current++;
+    setIsDragging(true);
   };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current--;
+    if (dragCounter.current === 0) setIsDragging(false);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current = 0;
+    setIsDragging(false);
+    const files = Array.from(e.dataTransfer.files);
+    startUploads(files);
+  };
+
+  const handleDelete = (docId: string) => {
+    deleteMutation.mutate(
+      { docId, skillId },
+      {
+        onSuccess: () => toast.success("文档已删除"),
+        onError: () => toast.error("删除文档失败"),
+      }
+    );
+  };
+
+  const hasItems = documents.length > 0 || uploading.length > 0;
 
   return (
-    <Card>
+    <Card
+      className={`relative transition-colors ${isDragging ? "border-blue-400 bg-blue-50/40" : ""}`}
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
+      {isDragging && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center rounded-xl pointer-events-none">
+          <div className="flex flex-col items-center gap-1 text-blue-500">
+            <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span className="text-sm font-medium">释放文件以上传</span>
+          </div>
+        </div>
+      )}
+
       <CardHeader>
         <CardTitle>知识库文档</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Input
+        <label className="flex items-center gap-3 cursor-pointer">
+          <div className="flex h-9 shrink-0 items-center rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors hover:bg-accent">
+            选择文件
+          </div>
+          <input
             type="file"
-            accept=".txt,.md,.pdf"
-            onChange={handleUpload}
-            disabled={uploading}
+            accept={ACCEPT_ATTR}
+            multiple
+            onChange={handleSelect}
+            className="sr-only"
           />
-          {uploading && (
-            <span className="text-sm text-muted-foreground">上传中...</span>
-          )}
-        </div>
+          <span className="text-xs text-muted-foreground">
+            支持 PDF、Word、PPT、Excel、TXT、MD、JSON，最大 10MB，或拖拽到此处
+          </span>
+        </label>
 
-        {loading ? (
+        {isLoading && (
           <p className="text-sm text-muted-foreground">加载文档中...</p>
-        ) : documents.length === 0 ? (
+        )}
+
+        {!isLoading && !hasItems && (
           <p className="text-sm text-muted-foreground">
-            暂无文档。上传 .txt、.md 或 .pdf 文件来构建你的知识库。
+            暂无文档。上传文件来构建你的知识库。
           </p>
-        ) : (
-          <div className="space-y-2">
+        )}
+
+        {hasItems && (
+          <div className="flex gap-2 flex-wrap">
+            {uploading.map((item) => (
+              <div
+                key={item.tempId}
+                className="relative group flex items-center gap-2 rounded-xl bg-gray-50 border border-gray-100 px-3 py-2"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 text-[11px] font-bold">
+                  {getDocFileIcon(item.fileType, item.fileName)}
+                </div>
+                <div className="min-w-0 max-w-[120px]">
+                  <div className="text-[12px] text-gray-700 font-medium truncate">
+                    {item.fileName}
+                  </div>
+                  <div className="text-[11px] text-gray-400">
+                    {item.status === "uploading"
+                      ? `上传中 ${item.progress}%`
+                      : "上传失败"}
+                  </div>
+                </div>
+                {item.status === "uploading" && (
+                  <div className="absolute bottom-0 left-0 right-0 h-[3px] rounded-b-xl overflow-hidden bg-gray-200">
+                    <div
+                      className="h-full bg-blue-500 transition-[width] duration-200"
+                      style={{ width: `${item.progress}%` }}
+                    />
+                  </div>
+                )}
+                {item.status === "error" && (
+                  <div className="absolute inset-0 rounded-xl bg-red-50/80 flex items-center justify-center">
+                    <span className="text-[10px] text-red-500 font-medium">
+                      失败
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+
             {documents.map((doc) => (
               <div
                 key={doc.id}
-                className="flex items-center justify-between rounded-lg border p-3"
+                className="relative group flex items-center gap-2 rounded-xl bg-gray-50 border border-gray-100 px-3 py-2"
               >
-                <div>
-                  <p className="text-sm font-medium">{doc.fileName}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatSize(doc.fileSize)}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive"
+                <button
+                  type="button"
                   onClick={() => handleDelete(doc.id)}
+                  className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-gray-400 text-white flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition-opacity hover:bg-gray-600 z-10"
+                  title="删除"
                 >
-                  删除
-                </Button>
+                  &times;
+                </button>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 text-[11px] font-bold">
+                  {getDocFileIcon("", doc.fileName)}
+                </div>
+                <div className="min-w-0 max-w-[120px]">
+                  <div className="text-[12px] text-gray-700 font-medium truncate">
+                    {doc.fileName}
+                  </div>
+                  <div className="text-[11px] text-gray-400">
+                    {formatSize(doc.fileSize)}
+                  </div>
+                </div>
               </div>
             ))}
           </div>

@@ -26,14 +26,14 @@ test.describe("Authentication", () => {
   });
 
   test("protected routes should redirect to login", async ({ page }) => {
-    // Dashboard should redirect to login
-    await page.goto("/dashboard");
+    // Console should redirect to login
+    await page.goto("/console");
     await expect(page).toHaveURL(/\/auth\/login/);
   });
 
-  test("chat route should redirect to login", async ({ page }) => {
-    // Chat should redirect to login
-    await page.goto("/chat");
+  test("org route should redirect to login", async ({ page }) => {
+    // Org agents page should redirect to login
+    await page.goto("/orgs/test-org/agents");
     await expect(page).toHaveURL(/\/auth\/login/);
   });
 });

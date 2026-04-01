@@ -1,22 +1,34 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Noto_Sans_SC, DM_Sans, Roboto, Public_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
+import { cn } from "@/lib/utils";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const publicSansHeading = Public_Sans({
+  subsets: ["latin"],
+  variable: "--font-heading",
+});
+
+const roboto = Roboto({
+  subsets: ["latin"],
+  variable: "--font-roboto",
+});
+
+const notoSansSC = Noto_Sans_SC({
+  variable: "--font-noto-sans-sc",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "AI Skills Chat",
+  title: "企聊聊 — 企业 Agent 平台",
   description:
-    "Create custom AI skills with system prompts and knowledge bases, then chat with them.",
+    "企聊聊，企业 Agent 平台。创建专属 Agent，赋予 AI 专业知识和人设，让 AI 像同事一样为你工作。",
 };
 
 export default function RootLayout({
@@ -25,11 +37,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
+    <html
+      lang="zh-CN"
+      className={cn(
+        "font-sans",
+        roboto.variable,
+        publicSansHeading.variable,
+        notoSansSC.variable,
+        dmSans.variable
+      )}
+    >
+      <body className="antialiased">
+        <QueryProvider>
+          {children}
+        </QueryProvider>
         <Toaster />
       </body>
     </html>

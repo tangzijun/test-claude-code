@@ -7,13 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Card,
   CardContent,
   CardHeader,
@@ -21,13 +14,19 @@ import {
 } from "@/components/ui/card";
 import { toast } from "sonner";
 import { parseSkillMd, serializeSkillMd } from "@/lib/skills/parser";
-
-const MODELS = [
-  { value: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5" },
-  { value: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5" },
-  { value: "openai/gpt-4o", label: "GPT-4o" },
-  { value: "openai/gpt-4o-mini", label: "GPT-4o Mini" },
-];
+import { SKILL_CATEGORIES } from "@/lib/skills/categories";
+import { AVATARS } from "@/lib/avatars";
+import { AgentAvatar } from "@/components/ui/agent-avatar";
+import { useCreateSkill, useUpdateSkill } from "@/hooks/use-skills";
+import { type PendingDoc } from "@/hooks/use-documents";
+import { DEFAULT_MODEL, MODELS } from "@/lib/ai/models";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 type EditMode = "structured" | "raw";
 
@@ -35,39 +34,41 @@ interface SkillFormProps {
   initialData?: {
     id: string;
     name: string;
+    category?: string | null;
     description: string | null;
     systemPrompt: string | null;
-    model: string;
-    temperature: number;
+    avatarId?: string | null;
+    jobTitle?: string | null;
+    model?: string | null;
   };
   initialRawContent?: string | null;
-  pendingFiles?: File[];
+  pendingDocs?: PendingDoc[];
   children?: React.ReactNode;
+  orgId?: string;
+  onAiOptimize?: () => void;
 }
 
-export function SkillForm({ initialData, initialRawContent, pendingFiles, children }: SkillFormProps) {
+export function SkillForm({ initialData, initialRawContent, pendingDocs, children, orgId, onAiOptimize }: SkillFormProps) {
   const router = useRouter();
   const isEditing = !!initialData;
+  const createSkill = useCreateSkill();
+  const updateSkill = useUpdateSkill();
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<EditMode>("structured");
   const [name, setName] = useState(initialData?.name || "");
+  const [category, setCategory] = useState(initialData?.category || "");
   const [description, setDescription] = useState(
     initialData?.description || ""
   );
   const [systemPrompt, setSystemPrompt] = useState(
     initialData?.systemPrompt || ""
   );
-  const [model, setModel] = useState(
-    initialData?.model || "anthropic/claude-sonnet-4-5"
-  );
-  const [temperature, setTemperature] = useState(
-    initialData?.temperature ?? 0.7
-  );
+  const [avatarId, setAvatarId] = useState(initialData?.avatarId || "pixel-general");
+  const [model, setModel] = useState(initialData?.model || DEFAULT_MODEL);
 
   const DEFAULT_SKILL_MD = `---
 name: ""
 description: ""
-model: anthropic/claude-sonnet-4-5
 ---
 
 `;
@@ -79,8 +80,6 @@ model: anthropic/claude-sonnet-4-5
             {
               name: initialData.name,
               description: initialData.description ?? undefined,
-              model: initialData.model,
-              temperature: initialData.temperature,
             },
             initialData.systemPrompt || ""
           )
@@ -92,22 +91,20 @@ model: anthropic/claude-sonnet-4-5
       {
         name,
         description: description || undefined,
-        model,
-        temperature,
+        category: category || undefined,
       },
       systemPrompt
     );
     setRawContent(content);
     setMode("raw");
-  }, [name, description, model, temperature, systemPrompt]);
+  }, [name, description, category, systemPrompt]);
 
   const switchToStructured = useCallback(() => {
     const parsed = parseSkillMd(rawContent);
     setName(parsed.metadata.name);
+    setCategory(parsed.metadata.category || "");
     setDescription(parsed.metadata.description || "");
     setSystemPrompt(parsed.instructions);
-    setModel(parsed.metadata.model || "anthropic/claude-sonnet-4-5");
-    setTemperature(parsed.metadata.temperature ?? 0.7);
     setMode("structured");
   }, [rawContent]);
 
@@ -115,7 +112,7 @@ model: anthropic/claude-sonnet-4-5
     e.preventDefault();
 
     if (mode === "structured" && (!name.trim() || !systemPrompt.trim())) {
-      toast.error("名称和系统提示词为必填项");
+      toast.error("名称和人设指令为必填项");
       return;
     }
 
@@ -128,65 +125,79 @@ model: anthropic/claude-sonnet-4-5
     }
 
     setLoading(true);
-    try {
-      const url = isEditing
-        ? `/api/skills/${initialData.id}`
-        : "/api/skills";
-      const method = isEditing ? "PUT" : "POST";
 
-      let body: Record<string, unknown>;
-      if (mode === "raw") {
-        body = { rawSkillMd: rawContent };
-      } else {
-        body = {
-          name: name.trim(),
-          description: description.trim() || null,
-          systemPrompt: systemPrompt.trim(),
-          model,
-          temperature,
-        };
-      }
+    let body: Record<string, unknown>;
+    if (mode === "raw") {
+      body = { rawSkillMd: rawContent, avatarId, model, orgId };
+    } else {
+      body = {
+        orgId,
+        name: name.trim(),
+        category: category || null,
+        description: description.trim() || null,
+        systemPrompt: systemPrompt.trim(),
+        avatarId,
+        model,
+      };
+    }
 
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) throw new Error("Failed to save");
-
-      const created = !isEditing ? await res.json() : null;
-
-      if (created && pendingFiles && pendingFiles.length > 0) {
-        const results = await Promise.allSettled(
-          pendingFiles.map(async (file) => {
-            const formData = new FormData();
-            formData.append("file", file);
-            formData.append("skillId", created.id);
-            const uploadRes = await fetch("/api/documents/upload", {
-              method: "POST",
-              body: formData,
-            });
-            if (!uploadRes.ok) {
-              const err = await uploadRes.json().catch(() => ({}));
-              throw new Error(err.error || `上传 ${file.name} 失败`);
-            }
-          })
-        );
-        const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
-        if (failed.length > 0) {
-          const reasons = failed.map((r) => r.reason?.message || "未知错误").join("; ");
-          toast.error(`文档上传失败: ${reasons}`);
-        }
-      }
-
-      toast.success(isEditing ? "技能已更新" : "技能已创建");
-      router.push("/dashboard");
-      router.refresh();
-    } catch {
-      toast.error("保存技能失败");
-    } finally {
+    const successRedirect = orgId ? `/orgs/${orgId}/agents` : "/console";
+    const onDone = () => {
+      toast.success(isEditing ? "Agent 已更新" : "Agent 已创建");
+      router.push(successRedirect);
+    };
+    const onFail = () => {
+      toast.error("保存失败");
       setLoading(false);
+    };
+
+    // Link pre-uploaded OSS files to the newly created skill (no re-upload)
+    const linkDocuments = async (skillId: string) => {
+      if (!pendingDocs || pendingDocs.length === 0) return;
+      const results = await Promise.allSettled(
+        pendingDocs.map(async (doc) => {
+          const res = await fetch("/api/documents", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              skillId,
+              fileName: doc.fileName,
+              fileUrl: doc.fileUrl,
+              textUrl: doc.textUrl,
+              mediaType: doc.mediaType,
+              fileSize: doc.fileSize,
+            }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || `保存 ${doc.fileName} 失败`);
+          }
+        })
+      );
+      const failed = results.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      );
+      if (failed.length > 0) {
+        const reasons = failed
+          .map((r) => r.reason?.message || "未知错误")
+          .join("; ");
+        toast.error(`文档保存失败: ${reasons}`);
+      }
+    };
+
+    if (isEditing) {
+      updateSkill.mutate(
+        { id: initialData.id, body },
+        { onSuccess: onDone, onError: onFail }
+      );
+    } else {
+      createSkill.mutate(body, {
+        onSuccess: async (created) => {
+          await linkDocuments(created.id);
+          onDone();
+        },
+        onError: onFail,
+      });
     }
   };
 
@@ -194,28 +205,49 @@ model: anthropic/claude-sonnet-4-5
     <form onSubmit={handleSubmit} className="space-y-8">
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>{isEditing ? "编辑技能" : "创建新技能"}</CardTitle>
-            <div className="flex gap-1 rounded-md border p-0.5">
-              <Button
-                type="button"
-                variant={mode === "structured" ? "default" : "ghost"}
-                size="sm"
-                onClick={() =>
-                  mode === "raw" ? switchToStructured() : undefined
-                }
-              >
-                结构化
-              </Button>
-              <Button
-                type="button"
-                variant={mode === "raw" ? "default" : "ghost"}
-                size="sm"
-                onClick={() =>
-                  mode === "structured" ? switchToRaw() : undefined
-                }
-              >
-                SKILL.md
+          <div className="grid grid-cols-3 items-center">
+            <CardTitle>{isEditing ? "编辑 Agent" : "创建 Agent"}</CardTitle>
+            <div className="flex justify-center">
+              <div className="flex gap-1 rounded-md border p-0.5">
+                <Button
+                  type="button"
+                  variant={mode === "structured" ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() =>
+                    mode === "raw" ? switchToStructured() : undefined
+                  }
+                >
+                  结构化
+                </Button>
+                <Button
+                  type="button"
+                  variant={mode === "raw" ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() =>
+                    mode === "structured" ? switchToRaw() : undefined
+                  }
+                >
+                  SKILL.md
+                </Button>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              {onAiOptimize && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onAiOptimize}
+                >
+                  AI 优化
+                </Button>
+              )}
+              <Button type="submit" size="sm" disabled={loading}>
+                {loading
+                  ? "保存中..."
+                  : isEditing
+                    ? "保存"
+                    : "创建 Agent"}
               </Button>
             </div>
           </div>
@@ -223,6 +255,44 @@ model: anthropic/claude-sonnet-4-5
         <CardContent className="space-y-6">
           {mode === "structured" ? (
             <>
+              {/* Avatar picker */}
+              <div className="space-y-2">
+                <Label>头像</Label>
+                <div className="flex flex-wrap gap-4">
+                  {AVATARS.map((avatar) => (
+                    <button
+                      key={avatar.id}
+                      type="button"
+                      onClick={() => setAvatarId(avatar.id)}
+                      className={`rounded-2xl p-1.5 transition-all ${
+                        avatarId === avatar.id
+                          ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                          : "hover:ring-2 hover:ring-border hover:ring-offset-2 hover:ring-offset-background"
+                      }`}
+                      title={avatar.label}
+                    >
+                      <AgentAvatar avatarId={avatar.id} name={avatar.label} size={72} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="model">模型</Label>
+                <Select value={model} onValueChange={setModel}>
+                  <SelectTrigger id="model">
+                    <SelectValue placeholder="请选择模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODELS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <div className="space-y-2">
                 <Label htmlFor="name">名称</Label>
                 <Input
@@ -235,17 +305,33 @@ model: anthropic/claude-sonnet-4-5
               </div>
 
               <div className="space-y-2">
+                <Label htmlFor="category">分类</Label>
+                <Input
+                  id="category"
+                  list="category-suggestions"
+                  placeholder="选择或输入自定义分类"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                />
+                <datalist id="category-suggestions">
+                  {SKILL_CATEGORIES.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="space-y-2">
                 <Label htmlFor="description">描述</Label>
                 <Input
                   id="description"
-                  placeholder="简短描述这个技能的用途"
+                  placeholder="简短描述这个 Agent 的用途"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="systemPrompt">系统提示词</Label>
+                <Label htmlFor="systemPrompt">人设指令</Label>
                 <Textarea
                   id="systemPrompt"
                   placeholder="你是一位专业的 Python 辅导老师..."
@@ -256,21 +342,6 @@ model: anthropic/claude-sonnet-4-5
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="model">模型</Label>
-                <Select value={model} onValueChange={setModel}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MODELS.map((m) => (
-                      <SelectItem key={m.value} value={m.value}>
-                        {m.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
 
             </>
           ) : (
@@ -282,7 +353,7 @@ model: anthropic/claude-sonnet-4-5
                 onChange={(e) => setRawContent(e.target.value)}
                 rows={20}
                 className="font-mono text-sm"
-                placeholder={`---\nname: My Skill\ndescription: A helpful assistant\nmodel: anthropic/claude-sonnet-4-5\ntemperature: 0.7\n---\n\nYou are a helpful assistant...`}
+                placeholder={`---\nname: My Skill\ndescription: A helpful assistant\n---\n\nYou are a helpful assistant...`}
               />
             </div>
           )}
@@ -290,22 +361,6 @@ model: anthropic/claude-sonnet-4-5
         </CardContent>
       </Card>
       {children}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={loading}>
-          {loading
-            ? "保存中..."
-            : isEditing
-              ? "更新技能"
-              : "创建技能"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => router.back()}
-        >
-          取消
-        </Button>
-      </div>
     </form>
   );
 }

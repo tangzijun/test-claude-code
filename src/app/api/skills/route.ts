@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/auth-server";
 import { db } from "@/lib/db";
 import { skills } from "@/lib/db/schema";
+import { hasAgentManagePermission, requireOrgMember } from "@/lib/org-member";
 import { eq } from "drizzle-orm";
 import {
   createSkillDirectory,
@@ -12,39 +13,49 @@ import { getSkillDir } from "@/lib/skills/config";
 import { parseSkillMd } from "@/lib/skills/parser";
 
 export async function POST(req: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const body = await req.json();
+  const orgId = body.orgId?.trim();
   const { rawSkillMd } = body;
+
+  if (!orgId) {
+    return NextResponse.json(
+      { error: "orgId is required" },
+      { status: 400 }
+    );
+  }
+
+  const membership = await requireOrgMember(user.id, orgId);
+  if (!hasAgentManagePermission(membership.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   let skillName: string;
   let skillDescription: string | null;
   let skillSystemPrompt: string;
-  let skillModel: string;
-  let skillTemperature: number;
+  let skillCategory: string | null;
 
   if (rawSkillMd !== undefined) {
     const parsed = parseSkillMd(rawSkillMd);
     skillName = parsed.metadata.name;
     skillDescription = parsed.metadata.description || null;
     skillSystemPrompt = parsed.instructions;
-    skillModel = parsed.metadata.model || "anthropic/claude-sonnet-4-5";
-    skillTemperature = parsed.metadata.temperature ?? 0.7;
+    skillCategory = parsed.metadata.category || null;
   } else {
-    const { name, description, systemPrompt, model, temperature } = body;
+    const { name, description, systemPrompt, category } = body;
     skillName = name?.trim();
     skillDescription = description || null;
     skillSystemPrompt = systemPrompt?.trim();
-    skillModel = model || "anthropic/claude-sonnet-4-5";
-    skillTemperature = temperature ?? 0.7;
+    skillCategory = category || null;
   }
+
+  const skillAvatarId = body.avatarId || undefined;
+  const skillJobTitle = body.jobTitle || undefined;
+  const skillModel = body.model || undefined;
 
   if (!skillName) {
     return NextResponse.json(
@@ -53,17 +64,23 @@ export async function POST(req: Request) {
     );
   }
 
+  const skillId = crypto.randomUUID();
+  await db.insert(skills).values({
+    id: skillId,
+    userId: user.id,
+    orgId,
+    name: skillName,
+    category: skillCategory,
+    description: skillDescription,
+    systemPrompt: skillSystemPrompt || null,
+    model: skillModel,
+    avatarId: skillAvatarId,
+    jobTitle: skillJobTitle,
+  });
   const [skill] = await db
-    .insert(skills)
-    .values({
-      userId: user.id,
-      name: skillName,
-      description: skillDescription,
-      systemPrompt: skillSystemPrompt || null,
-      model: skillModel,
-      temperature: skillTemperature,
-    })
-    .returning();
+    .select()
+    .from(skills)
+    .where(eq(skills.id, skillId));
 
   // Write to filesystem
   try {
@@ -74,8 +91,6 @@ export async function POST(req: Request) {
       await writeSkillMd(user.id, skill.id, {
         name: skill.name,
         description: skill.description ?? undefined,
-        model: skill.model,
-        temperature: skill.temperature,
       }, skillSystemPrompt);
     }
 
